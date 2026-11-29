@@ -1,7 +1,7 @@
 <!-- Diese Datei wird von tools/gen-docs.py erzeugt. Änderungen bitte dort vornehmen. -->
-# Ubuntu Label Printers
+# KATASYMBOL T50M PRO & Vretti 420B (4BARCODE 4B-2054L)
 
-**🇩🇪 [Deutsch](#deutsch) · 🇬🇧 [English](#english)**
+**Etikettendrucker unter Ubuntu / Label printers on Ubuntu** · **🇩🇪 [Deutsch](#deutsch) · 🇬🇧 [English](#english)**
 
 Tools for two cheap thermal label printers on **Ubuntu 24.04 (x86-64)**:
 
