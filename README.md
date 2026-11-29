@@ -1,6 +1,13 @@
 <!-- Diese Datei wird von tools/gen-docs.py erzeugt. Änderungen bitte dort vornehmen. -->
 # KATASYMBOL T50M PRO & Vretti 420B (4BARCODE 4B-2054L)
 
+<p>
+  <img alt="views" src="https://komarev.com/ghpvc/?username=jeng37-katasymbol-t50m-pro&label=views&color=0e75b6&style=flat">
+  <a href="https://github.com/jeng37/KATASYMBOL-T50M-PRO/releases"><img alt="downloads" src="https://img.shields.io/github/downloads/jeng37/KATASYMBOL-T50M-PRO/total?label=downloads&color=2ea44f"></a>
+  <a href="https://github.com/jeng37/KATASYMBOL-T50M-PRO/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/jeng37/KATASYMBOL-T50M-PRO?style=flat&color=yellow"></a>
+  <img alt="license" src="https://img.shields.io/github/license/jeng37/KATASYMBOL-T50M-PRO">
+</p>
+
 **Etikettendrucker unter Ubuntu / Label printers on Ubuntu** · **🇩🇪 [Deutsch](#deutsch) · 🇬🇧 [English](#english)**
 
 Tools for two cheap thermal label printers on **Ubuntu 24.04 (x86-64)**:
