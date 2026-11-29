@@ -8,6 +8,9 @@
   <img alt="license" src="https://img.shields.io/github/license/jeng37/KATASYMBOL-T50M-PRO">
 </p>
 
+<p><a href="https://buymeacoffee.com/jeng37"><img alt="Buy Me a Coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black"></a><br>
+<sub>☕ Gefällt dir das Projekt? Ein Kaffee hilft beim Weiterentwickeln. · Like this project? A coffee helps keep it going.</sub></p>
+
 **Etikettendrucker unter Ubuntu / Label printers on Ubuntu** · **🇩🇪 [Deutsch](#deutsch) · 🇬🇧 [English](#english)**
 
 Tools for two cheap thermal label printers on **Ubuntu 24.04 (x86-64)**:
@@ -172,6 +175,16 @@ The apps check for a newer release on start-up and every 6 hours. A banner
 
 ## Änderungen / Changes
 Siehe / see [CHANGELOG.md](CHANGELOG.md).
+
+
+## ☕ Unterstützen / Support
+Alles hier ist kostenlos und quelloffen. Wenn dir die Tools Zeit oder Ärger erspart haben,
+freue ich mich über einen Kaffee – das hilft bei Pflege, neuen Druckern und Test-Hardware.
+
+Everything here is free and open source. If these tools saved you time or frustration,
+a coffee helps with maintenance, new printers and test hardware.
+
+<a href="https://buymeacoffee.com/jeng37"><img alt="Buy Me a Coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black"></a>
 
 ## Credits / Lizenz / License
 - Own code: **MIT** – see [LICENSE](LICENSE).
