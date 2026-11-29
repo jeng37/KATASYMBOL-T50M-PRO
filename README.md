@@ -26,10 +26,14 @@ Verknüpfung auf dem Schreibtisch und im Dock.
 - gespeicherte Etiketten in `~/t50-manager/etiketten` – die PNG-Dateien bleiben **bearbeitbar**
 - Vorschau in **Originalgröße**, 1–20 Kopien, Druck im Netzwerk (LAN) freigebbar
 
+<p><img src="docs/screenshots/t50/T50M Pro1.png" width="420" alt="T50M Pro1"> <img src="docs/screenshots/t50/T50M Pro2.png" width="420" alt="T50M Pro2"> </p>
+
 **420B Label Print** (vretti 420B)
 - Drucker als **420B-USB** und **420B-WiFi** in CUPS
 - exakte Formate (100 × 150 mm usw.), **Druckschwärze**, alle Treiber-Optionen
 - Vorschau in Originalgröße, Testseite auf genau einem Etikett, Drucker im WLAN suchen
+
+<p><img src="docs/screenshots/420b/420B_1.png" width="420" alt="420B_1"> <img src="docs/screenshots/420b/420B_2.png" width="420" alt="420B_2"> </p>
 
 Beide Apps **melden neue Versionen automatisch** und installieren sie auf Knopfdruck.
 
@@ -97,10 +101,14 @@ Two ready-made install packages that fully set up a label printer on Ubuntu: dri
 - saved labels in `~/t50-manager/etiketten` – the PNG files stay **editable**
 - **true-size** preview, 1–20 copies, optional LAN sharing
 
+<p><img src="docs/screenshots/t50/T50M Pro1.png" width="420" alt="T50M Pro1"> <img src="docs/screenshots/t50/T50M Pro2.png" width="420" alt="T50M Pro2"> </p>
+
 **420B Label Print** (vretti 420B)
 - printers **420B-USB** and **420B-WiFi** in CUPS
 - exact sizes (100 × 150 mm etc.), **print darkness**, all driver options
 - true-size preview, test page on exactly one label, find the printer on WiFi
+
+<p><img src="docs/screenshots/420b/420B_1.png" width="420" alt="420B_1"> <img src="docs/screenshots/420b/420B_2.png" width="420" alt="420B_2"> </p>
 
 Both apps **notify you about new versions** and install them with one click.
 
