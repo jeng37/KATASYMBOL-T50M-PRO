@@ -1,0 +1,28 @@
+T50 Komplett – Katasymbol T50M Pro unter Ubuntu
+===============================================
+
+Installieren (bereinigt vorher alles Alte):
+    cd ~/Downloads && tar xzf t50-komplett.tar.gz && cd t50-komplett && ./setup.sh
+
+Nur entfernen:
+    ~/t50-manager/paket/setup.sh clean
+
+Was installiert wird
+  ~/t50-manager/app/              T50 Manager (Oberfläche)
+  ~/t50-manager/src/supvan-cups/  Treiber-Quellcode (github.com/heeen/supvan-cups, Commit 908430b + T50-Patch)
+  ~/t50-manager/install.log       Protokoll
+  /usr/bin/supvan-printer-app     Druckdienst (Benutzerdienst, startet automatisch)
+  /usr/bin/supvan-cli             Kommandozeilen-Tool
+  /usr/local/lib/t50-manager/     Hilfsskript für CUPS/Firewall (gehört root, aus Sicherheitsgründen nicht im Home)
+  Startmenü, Schreibtisch-Verknüpfung, Dock-Eintrag
+
+T50-Patch für supvan-cups
+  - Bluetooth: koppelt automatisch neu, wenn der Drucker den Schlüssel vergessen hat
+  - Bluetooth: wiederholt den Verbindungsaufbau bei "busy"/Timeout
+  - SUPVAN_TRANSPORT=auto|usb|bt: Verbindungsart fest wählbar (setzt der T50 Manager)
+
+Etiketten in Spoolman (40 x 30 mm)
+  Design:  B 40 / H 30 mm, X + Breite jedes Elements <= 38,5 mm
+  Drucken: 203 dpi, Breite 40, Höhe 30, Spalten 1, alle Abstände 0,
+           Sicherheitsabstand 1,5 / 1,5 / 2 (links) / 1,5 mm
+  Chrome:  Drucker T50…, Papier 40x30mm (Borderless), Ränder keine, Skalierung Standard

@@ -1,0 +1,95 @@
+#!/usr/bin/python3 -I
+"""CUPS-Filter-Vorschaltung für den 4BARCODE-Treiber (vretti 420B).
+
+Wird als /usr/lib/cups/filter/4BARCODE installiert; der Original-Filter liegt als
+4BARCODE-hersteller daneben. Der Original-Filter prüft, dass NickName und cupsFilter
+der PPD exakt seinen eigenen Angaben entsprechen – deshalb bleibt die PPD-Zeile
+"application/vnd.cups-raster 0 4BARCODE" unverändert und dieses Skript trägt den Namen.
+
+Der Hersteller-Filter kennt nur die Formate w2h4, w4h4, w4h6 und
+"PageSize=Custom.<Breite>x<Höhe>" (Breite/Höhe in Punkt, 1/72 Zoll).
+Dieses Skript übersetzt jedes andere Format (z. B. 100x150mm aus der PPD,
+media=om_..._100x150mm aus Chrome, Custom.100x150mm) in diese Form und
+startet dann den Original-Filter.
+Aufruf durch CUPS: 420b-filter job user title copies options [file]
+"""
+import os
+import re
+import shlex
+import sys
+
+REAL = "/usr/lib/cups/filter/4BARCODE-hersteller"
+KNOWN = {"w2h4", "w4h4", "w4h6"}
+UNIT_PT = {"": 1.0, "pt": 1.0, "mm": 72 / 25.4, "cm": 720 / 25.4, "in": 72.0, "ft": 864.0, "m": 72000 / 25.4}
+
+
+def log(msg):
+    sys.stderr.write(f"DEBUG: 420b-filter: {msg}\n")
+    sys.stderr.flush()
+
+
+def size_to_pagesize(value):
+    """Formatname -> Wert für PageSize, den der Hersteller-Filter versteht (oder None)."""
+    if not value:
+        return None
+    v = value.strip()
+    if v in KNOWN:
+        return v
+    m = re.search(r"Custom\.(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)([a-z]*)$", v)
+    if not m:
+        # 100x150mm, om_small-photo_100x150mm, oe_4x6in usw.
+        m = re.search(r"(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)(mm|cm|in)$", v)
+    if not m:
+        return None
+    unit = m.group(3) if m.group(3) in UNIT_PT else ""
+    f = UNIT_PT[unit]
+    w, h = float(m.group(1)) * f, float(m.group(2)) * f
+    return f"Custom.{w:.2f}x{h:.2f}"
+
+
+def ppd_default_pagesize():
+    try:
+        with open(os.environ.get("PPD", ""), encoding="latin-1") as fh:
+            for line in fh:
+                if line.startswith("*DefaultPageSize:"):
+                    return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return None
+
+
+def main():
+    argv = sys.argv
+    if len(argv) < 6:
+        os.execv(REAL, [REAL] + argv[1:])
+    try:
+        opts = shlex.split(argv[5])
+    except ValueError:
+        opts = argv[5].split()
+    kv = {}
+    for o in opts:
+        k, _, v = o.partition("=")
+        kv[k] = v
+
+    wanted = kv.get("PageSize") or kv.get("PageRegion") or kv.get("media") or ppd_default_pagesize()
+    if wanted and "," in wanted:            # media kann eine Liste sein: "100x150mm,Auto"
+        wanted = wanted.split(",")[0]
+    ps = size_to_pagesize(wanted) or size_to_pagesize(ppd_default_pagesize()) or "w4h6"
+    log(f"Optionen (Original): {argv[5]}")
+    log(f"Format {wanted!r} -> PageSize={ps}")
+
+    keep = [o for o in opts if o.partition("=")[0] not in ("PageSize", "PageRegion", "media", "PageSize-default")]
+    keep.append(f"PageSize={ps}")
+    def fmt(o):
+        k, sep, v = o.partition("=")
+        if sep and re.search(r"[\s'\"\\]", v):
+            v = "'" + v.replace("\\", "\\\\").replace("'", "\\'") + "'"
+        return k + sep + v
+
+    new_opts = " ".join(fmt(o) for o in keep)
+    log(f"Optionen (an 4BARCODE): {new_opts}")
+    os.execv(REAL, [REAL] + argv[1:5] + [new_opts] + argv[6:])
+
+
+if __name__ == "__main__":
+    main()

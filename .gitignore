@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.log
+*.tar.gz
+# Hersteller-Dateien – nur lokal, niemals veröffentlichen
+420b/treiber/4BARCODE
+420b/treiber/4B-2054L.ppd

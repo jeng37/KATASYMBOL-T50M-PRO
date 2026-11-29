@@ -1,0 +1,31 @@
+420B Komplett – vretti 420B Etikettendrucker unter Ubuntu
+=========================================================
+
+Installieren (bereinigt vorher alte 420B-Installationen):
+    cd ~/Downloads && tar xzf 420b-komplett.tar.gz && cd 420b-komplett && ./setup.sh
+
+Optionen:
+    WIFI_IP=192.168.1.50 ./setup.sh        WLAN-Adresse direkt vorgeben (sonst wird gefragt)
+    DRIVER_DIR=/pfad/zum/treiber ./setup.sh Ordner mit dem Hersteller-Treiber vorgeben
+
+Hersteller-Treiber
+  Der Druckfilter "4BARCODE" (Modell 4B-2054L) stammt vom Hersteller und ist nicht
+  im öffentlichen Paket enthalten. setup.sh sucht ihn automatisch (Downloads, /opt,
+  USB-Stick unter /media, bestehende Installation) oder fragt nach dem Ordner/Archiv
+  vom mitgelieferten USB-Stick. Er wird danach in ~/.cache/420b-vendor gesichert.
+
+Nur entfernen:
+    ~/420b-manager/paket/setup.sh clean
+
+Installiert
+  ~/420b-manager/app/             420B Label Print (Oberfläche)
+  ~/420b-manager/paket/           Kopie dieses Pakets
+  ~/420b-manager/420b-komplett.tar.gz   Archiv für Neuinstallation / Update
+  /usr/lib/cups/filter/4BARCODE   Formatübersetzung (ruft 4BARCODE-hersteller auf)
+  /usr/local/share/420b-manager/  angepasste PPD (100x150, 100x100, 100x50, 50x30 mm)
+  /usr/local/lib/420b-manager/    Hilfsskript für CUPS (root)
+  CUPS: 420B-USB und 420B-WiFi    Standard 100x150 mm, 203 dpi, Lücke 3 mm, Schwärze 10
+
+Hinweise
+  Druckkopf 203 dpi (300 dpi geht nicht). WLAN nur 2,4 GHz, Port 9100.
+  IP und MAC stehen auf der Testseite (App: "Werkzeuge" -> "Firmware-Selbsttest").

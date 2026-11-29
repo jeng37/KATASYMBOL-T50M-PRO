@@ -1,0 +1,81 @@
+#!/bin/bash
+# 420B Manager – Root-Helfer für CUPS (wird per pkexec / sudo aufgerufen)
+#   setup <wifi-ip|->               420B-USB und (mit IP) 420B-WiFi (neu) anlegen
+#   set-wifi <ip>                   Adresse von 420B-WiFi ändern
+#   set-defaults <queue> K=V ...    Standard-Optionen eines Druckers setzen
+#   enable <queue>                  Drucker freigeben (cupsenable/cupsaccept)
+#   remove                          beide Drucker + Duplikate entfernen
+export LC_ALL=C
+set -u
+PPD="/usr/local/share/420b-manager/4B-2054L.ppd"
+QUEUES="420B-USB 420B-WiFi"
+DEFAULT_USB="usb://SN/420B"
+ALLOWED="PageSize PageRegion Resolution MediaMethod PaperType GapsHeight PostAction Occurrence Origin MirrorImage NegativeImage PrintSpeed Darkness Collate"
+
+valid_ip() { [[ "$1" =~ ^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$ ]]; }
+valid_queue() { [ "$1" = 420B-USB ] || [ "$1" = 420B-WiFi ]; }
+
+usb_uri() {
+  local u
+  u=$(timeout 25 lpinfo --include-schemes usb -v 2>/dev/null | awk '{print $2}' | grep -i -E '^usb://SN/420B' | head -1)
+  [ -z "$u" ] && u=$(lpstat -v 420B-USB 2>/dev/null | grep -oE 'usb://[^ ]+' | head -1)
+  echo "${u:-$DEFAULT_USB}"
+}
+
+remove_dups() {
+  for q in $(lpstat -p 2>/dev/null | awk '$1=="printer"{print $2}' | grep -i -E '^420B' | grep -v -x -E '420B-USB|420B-WiFi'); do
+    lpadmin -x "$q" 2>/dev/null && echo "Duplikat entfernt: $q"
+  done
+}
+
+case "${1:-}" in
+  setup)
+    IP="${2:-}"
+    [ "$IP" = "-" ] || valid_ip "$IP" || { echo "Ungültige IP: $IP"; exit 2; }
+    [ -f "$PPD" ] || { echo "PPD fehlt: $PPD"; exit 3; }
+    remove_dups
+    USB=$(usb_uri)
+    lpadmin -p 420B-USB  -E -v "$USB"                  -P "$PPD" -D "vretti 420B (USB)"  -L "$(hostname)" -o printer-is-shared=false || exit 4
+    if [ "$IP" != "-" ]; then
+      lpadmin -p 420B-WiFi -E -v "socket://$IP:9100" -P "$PPD" -D "vretti 420B (WiFi)" -L "$(hostname)" -o printer-is-shared=false || exit 4
+    fi
+    for q in $QUEUES; do lpstat -p "$q" >/dev/null 2>&1 && { cupsenable "$q"; cupsaccept "$q"; }; done
+    echo "OK USB=$USB WIFI=$IP"
+    ;;
+  set-wifi)
+    IP="${2:-}"; valid_ip "$IP" || { echo "Ungültige IP: $IP"; exit 2; }
+    if lpstat -p 420B-WiFi >/dev/null 2>&1; then
+      lpadmin -p 420B-WiFi -v "socket://$IP:9100" || exit 4
+    else
+      lpadmin -p 420B-WiFi -E -v "socket://$IP:9100" -P "$PPD" -D "vretti 420B (WiFi)" -L "$(hostname)" -o printer-is-shared=false || exit 4
+    fi
+    cupsenable 420B-WiFi; cupsaccept 420B-WiFi
+    echo "OK $IP"
+    ;;
+  set-defaults)
+    Q="${2:-}"; valid_queue "$Q" || { echo "Ungültiger Drucker: $Q"; exit 2; }
+    shift 2
+    args=()
+    for kv in "$@"; do
+      k="${kv%%=*}"; v="${kv#*=}"
+      [[ " $ALLOWED " == *" $k "* ]] || { echo "Option nicht erlaubt: $k"; exit 2; }
+      [[ "$v" =~ ^[A-Za-z0-9._]+$ ]] || { echo "Ungültiger Wert: $v"; exit 2; }
+      args+=(-o "$k=$v")
+      [ "$k" = PageSize ] && args+=(-o "PageRegion=$v")
+    done
+    [ ${#args[@]} -gt 0 ] && { lpadmin -p "$Q" "${args[@]}" || exit 4; }
+    # alte Custom-Vorgabe aus früheren Versuchen entfernen
+    lpadmin -p "$Q" -R media-default 2>/dev/null || true
+    echo "OK $Q"
+    ;;
+  enable)
+    Q="${2:-}"; valid_queue "$Q" || { echo "Ungültiger Drucker: $Q"; exit 2; }
+    cupsenable "$Q"; cupsaccept "$Q"; echo "OK"
+    ;;
+  remove)
+    for q in $QUEUES; do lpadmin -x "$q" 2>/dev/null && echo "entfernt: $q"; done
+    remove_dups
+    ;;
+  *)
+    echo "Benutzung: $0 setup <ip> | set-wifi <ip> | set-defaults <queue> K=V ... | enable <queue> | remove"; exit 1 ;;
+esac

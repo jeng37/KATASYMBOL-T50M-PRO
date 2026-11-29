@@ -1,0 +1,68 @@
+#!/bin/bash
+# T50 Manager – Root-Helfer für CUPS (wird per pkexec aufgerufen)
+#   setup  <queue> <ipp-uri> <pagesize> <beschreibung>
+#   ufw-ensure | remove-ufw | remove-old
+export LC_ALL=C
+set -u
+
+old_queues() {
+  lpstat -p 2>/dev/null | awk '$1=="printer"{print $2}' | grep -i -E 'supvan|t50|katasymbol' || true
+}
+
+case "${1:-}" in
+  setup)
+    QUEUE="${2:-}"; URI="${3:-}"; MEDIA="${4:-}"; DESC="${5:-Katasymbol T50M Pro}"
+    [[ "$QUEUE" =~ ^[A-Za-z0-9_]+$ ]] || { echo "Ungültiger Druckername"; exit 2; }
+    [[ "$URI" =~ ^ipp://localhost:8631/ipp/print/[A-Za-z0-9_]+$ ]] || { echo "Ungültige Adresse: $URI"; exit 2; }
+    [[ "$MEDIA" =~ ^[A-Za-z0-9_.x-]*$ ]] || MEDIA=""
+    DESC="${DESC//[^A-Za-z0-9 ()._-]/}"
+
+    for q in $(old_queues); do
+      [ "${q,,}" = "${QUEUE,,}" ] || lpadmin -x "$q" 2>/dev/null
+    done
+
+    ok=0
+    for i in $(seq 1 10); do
+      if lpadmin -p "$QUEUE" -E -v "$URI" -m everywhere -D "$DESC" -L "$(hostname)" -o printer-is-shared=false 2>/tmp/t50-lpadmin.err; then
+        ok=1; break
+      fi
+      sleep 3
+    done
+    [ $ok = 1 ] || { echo "lpadmin fehlgeschlagen: $(tail -1 /tmp/t50-lpadmin.err)"; exit 3; }
+
+    [ -n "$MEDIA" ] && lpadmin -p "$QUEUE" -o PageSize-default="$MEDIA" 2>/dev/null
+    cupsenable "$QUEUE"; cupsaccept "$QUEUE"
+    echo "OK $QUEUE"
+    ;;
+  ufw-ensure)
+    # LAN-Freigabe für den Druckdienst (8631/tcp) und mDNS (5353/udp) prüfen/setzen
+    command -v ufw >/dev/null || { echo "NOUFW"; exit 0; }
+    STATUS=$(ufw status 2>/dev/null)
+    echo "$STATUS" | head -1 | grep -q "Status: active" || { echo "INACTIVE"; exit 0; }
+    DEV=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')
+    CIDR=$(ip -4 -o addr show dev "$DEV" 2>/dev/null | awk '{print $4; exit}')
+    [ -n "$CIDR" ] || { echo "NOLAN"; exit 0; }
+    NET=$(python3 -c "import ipaddress,sys; print(ipaddress.ip_interface(sys.argv[1]).network)" "$CIDR")
+    [[ "$NET" =~ ^(10|172|192)\.[0-9./]+$ ]] || { echo "NOTPRIVATE $NET"; exit 0; }
+    added=""
+    if ! echo "$STATUS" | grep -E "^8631/tcp +ALLOW +$NET" >/dev/null; then
+      ufw allow from "$NET" to any port 8631 proto tcp comment 'T50 Drucker' >/dev/null && added="$added 8631/tcp"
+    fi
+    if ! echo "$STATUS" | grep -E "^5353/udp +ALLOW +$NET" >/dev/null; then
+      ufw allow from "$NET" to any port 5353 proto udp comment 'mDNS' >/dev/null && added="$added 5353/udp"
+    fi
+    if [ -n "$added" ]; then echo "ADDED $NET$added"; else echo "OK $NET"; fi
+    ;;
+  remove-ufw)
+    command -v ufw >/dev/null || exit 0
+    for n in $(ufw status numbered 2>/dev/null | grep -E "8631/tcp|5353/udp" | grep -oE '^\[ *[0-9]+\]' | tr -d '[] ' | sort -rn); do
+      ufw --force delete "$n" >/dev/null
+    done
+    echo "OK"
+    ;;
+  remove-old)
+    for q in $(old_queues); do lpadmin -x "$q" 2>/dev/null && echo "entfernt: $q"; done
+    ;;
+  *)
+    echo "Benutzung: $0 setup <queue> <uri> <pagesize> <beschreibung> | ufw-ensure | remove-ufw | remove-old"; exit 1 ;;
+esac

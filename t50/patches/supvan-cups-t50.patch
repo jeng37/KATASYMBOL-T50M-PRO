@@ -1,0 +1,181 @@
+diff --git a/crates/supvan-app/src/device.rs b/crates/supvan-app/src/device.rs
+index a1d7136..e60151e 100644
+--- a/crates/supvan-app/src/device.rs
++++ b/crates/supvan-app/src/device.rs
+@@ -61,12 +61,47 @@ async fn cached_or_dial(
+     Some(printer)
+ }
+ 
++/// Rate-limit bond repair: a powered-off printer would otherwise trigger a
++/// BT inquiry on every status poll.
++fn repair_allowed(addr: &str) -> bool {
++    use std::collections::HashMap;
++    use std::sync::{LazyLock, Mutex};
++    use std::time::{Duration, Instant};
++    static LAST: LazyLock<Mutex<HashMap<String, Instant>>> =
++        LazyLock::new(|| Mutex::new(HashMap::new()));
++    let mut m = LAST.lock().unwrap();
++    let now = Instant::now();
++    match m.get(addr) {
++        Some(t) if now.duration_since(*t) < Duration::from_secs(20) => false,
++        _ => {
++            m.insert(addr.to_string(), now);
++            true
++        }
++    }
++}
++
+ /// A Classic-Bluetooth printer by address.
+ async fn open_bt(addr: &str) -> Option<KsDevice> {
+     let printer = cached_or_dial(&BT_CONNS, addr, async || {
+         // RFCOMM connect blocks for up to the BlueZ page timeout.
+         let target = addr.to_string();
+-        match tokio::task::spawn_blocking(move || Printer::open_bt(&target)).await {
++        let res = match tokio::task::spawn_blocking(move || Printer::open_bt(&target)).await {
++            Ok(Err(e)) if repair_allowed(addr) => {
++                log::warn!("device: RFCOMM connect to {addr} failed ({e}); re-pairing");
++                let a = addr.to_string();
++                let paired = tokio::task::spawn_blocking(move || supvan_discover::bt::repair_bond(&a))
++                    .await
++                    .unwrap_or(false);
++                if paired {
++                    let target = addr.to_string();
++                    tokio::task::spawn_blocking(move || Printer::open_bt(&target)).await
++                } else {
++                    Ok(Err(e))
++                }
++            }
++            other => other,
++        };
++        match res {
+             Ok(Ok(p)) => {
+                 if let Some(h) = battery_provider::handle() {
+                     h.add_device(addr, 100);
+diff --git a/crates/supvan-app/src/ipp_server.rs b/crates/supvan-app/src/ipp_server.rs
+index 2f3a5b0..f01f367 100644
+--- a/crates/supvan-app/src/ipp_server.rs
++++ b/crates/supvan-app/src/ipp_server.rs
+@@ -99,7 +99,26 @@ impl DeviceBackend for SupvanDeviceBackend {
+         // USB reads the printer's serial over RETURN_MAT; BT and BLE take the
+         // advertised name, which is the same serial. BLE is a no-op without
+         // the `ble` feature.
+-        let supvan_discover::Candidates { usb, bt, ble } = supvan_discover::scan_all().await;
++        let supvan_discover::Candidates {
++            mut usb,
++            mut bt,
++            mut ble,
++        } = supvan_discover::scan_all().await;
++
++        // SUPVAN_TRANSPORT=usb|bt|auto pins the link the user picked (e.g. in
++        // the T50 Manager GUI); anything else keeps every transport.
++        match std::env::var("SUPVAN_TRANSPORT")
++            .unwrap_or_default()
++            .to_ascii_lowercase()
++            .as_str()
++        {
++            "usb" => {
++                bt.clear();
++                ble.clear();
++            }
++            "bt" | "bluetooth" => usb.clear(),
++            _ => {}
++        }
+ 
+         // Group by printer-reported name. USB candidates carry their
+         // `device_sn` (parsed from `RETURN_MAT` at offset 40); BT and BLE carry
+diff --git a/crates/supvan-discover/src/bt.rs b/crates/supvan-discover/src/bt.rs
+index 68eb5a4..35b656c 100644
+--- a/crates/supvan-discover/src/bt.rs
++++ b/crates/supvan-discover/src/bt.rs
+@@ -220,3 +220,50 @@ pub fn list_candidates() -> Vec<BtCandidate> {
+         })
+         .collect()
+ }
++
++/// Drop BlueZ's stored bond for `addr`, rescan and pair it afresh.
++///
++/// Some firmwares (seen on the T50M Pro) forget the link key whenever they
++/// power off or drop the link; BlueZ then keeps offering the stale key and
++/// every RFCOMM connect hangs or fails. Re-pairing is the only cure. Returns
++/// whether the device is paired again afterwards. Blocking (scan + pair).
++pub fn repair_bond(addr: &str) -> bool {
++    let conn = match Connection::new_system() {
++        Ok(c) => c,
++        Err(e) => {
++            log::error!("repair_bond: D-Bus connection failed: {e}");
++            return false;
++        }
++    };
++    let proxy = conn.with_proxy(BLUEZ_SERVICE, "/", Duration::from_secs(5));
++    let Ok(objects) = proxy.get_managed_objects() else {
++        return false;
++    };
++    let Some(adapter) = find_adapter(&objects) else {
++        return false;
++    };
++    let target = objects.iter().find(|(_, ifaces)| {
++        ifaces
++            .get("org.bluez.Device1")
++            .and_then(|p| get_str_prop(p, "Address"))
++            .is_some_and(|a| a.eq_ignore_ascii_case(addr))
++    });
++    if let Some((path, _)) = target {
++        log::info!("repair_bond: removing stale bond for {addr}");
++        let ad = conn.with_proxy(BLUEZ_SERVICE, &adapter, Duration::from_secs(5));
++        if let Err(e) =
++            ad.method_call::<(), _, _, _>("org.bluez.Adapter1", "RemoveDevice", (path.clone(),))
++        {
++            log::warn!("repair_bond: RemoveDevice({addr}) failed: {e}");
++        }
++    }
++    let ok = list_candidates()
++        .iter()
++        .any(|c| c.address.eq_ignore_ascii_case(addr));
++    if ok {
++        log::info!("repair_bond: {addr} paired again");
++    } else {
++        log::info!("repair_bond: {addr} not found (powered off?)");
++    }
++    ok
++}
+diff --git a/crates/supvan-proto/src/rfcomm.rs b/crates/supvan-proto/src/rfcomm.rs
+index bd29940..96213f3 100644
+--- a/crates/supvan-proto/src/rfcomm.rs
++++ b/crates/supvan-proto/src/rfcomm.rs
+@@ -38,6 +38,36 @@ pub(crate) struct RfcommSocket {
+ impl RfcommSocket {
+     /// Connect to a Bluetooth device by address string (e.g. "A4:93:40:A0:87:57").
+     pub(crate) fn connect(addr: &str) -> Result<Self> {
++        // The baseband link from a previous session can still be tearing
++        // down (EINPROGRESS / EBUSY) or the printer may miss the first page
++        // (ETIMEDOUT). Retry a few times with a short pause.
++        let mut last_err = None;
++        for attempt in 0..6 {
++            if attempt > 0 {
++                std::thread::sleep(Duration::from_millis(1500));
++            }
++            match Self::connect_once(addr) {
++                Ok(s) => return Ok(s),
++                Err(Error::Io(e))
++                    if matches!(
++                        e.raw_os_error(),
++                        Some(libc::EINPROGRESS)
++                            | Some(libc::EBUSY)
++                            | Some(libc::EAGAIN)
++                            | Some(libc::ETIMEDOUT)
++                            | Some(libc::EHOSTDOWN)
++                    ) =>
++                {
++                    log::warn!("rfcomm: connect attempt {} to {addr} failed: {e}", attempt + 1);
++                    last_err = Some(Error::Io(e));
++                }
++                Err(e) => return Err(e),
++            }
++        }
++        Err(last_err.unwrap())
++    }
++
++    fn connect_once(addr: &str) -> Result<Self> {
+         let bdaddr = parse_bdaddr(addr)?;
+ 
+         let raw = unsafe { libc::socket(AF_BLUETOOTH, libc::SOCK_STREAM, BTPROTO_RFCOMM) };
